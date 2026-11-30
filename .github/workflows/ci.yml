@@ -1,0 +1,36 @@
+name: CI
+
+# Fast feedback on every push and PR: type-check the app and run Expo's
+# project doctor. No secrets required — runs on any push.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Type-check & doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # .npmrc already sets legacy-peer-deps=true (react/react-dom skew).
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type-check
+        run: npx tsc --noEmit
+
+      # Advisory only — surfaces config/dependency issues without failing CI.
+      - name: Expo Doctor
+        run: npx expo-doctor
+        continue-on-error: true

@@ -1,0 +1,67 @@
+name: EAS Build
+
+# Cloud builds via EAS. Two triggers:
+#   * push a version tag (v1.2.3)  -> production build
+#   * manual "Run workflow"        -> pick profile, optionally submit to Play
+#
+# Requires an EXPO_TOKEN repo secret (Expo access token from
+# https://expo.dev/accounts/[account]/settings/access-tokens).
+#
+# NOTE on signing: eas.json production/preview use credentialsSource "local",
+# which reads the gitignored credentials.json + keystore that do NOT exist in
+# CI. For CI builds to sign, upload the Android keystore to EAS once with
+# `eas credentials` (stores it remotely) and set the profile's credentialsSource
+# to "remote". Until then, run production builds from your own machine.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        type: choice
+        default: production
+        options: [production, preview]
+      submit:
+        description: Submit to Play after build (needs Play service-account secret)
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    name: EAS build (${{ github.event.inputs.profile || 'production' }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (Android)
+        run: |
+          eas build \
+            --platform android \
+            --profile "${{ github.event.inputs.profile || 'production' }}" \
+            --non-interactive \
+            --no-wait
+
+      - name: Submit to Play
+        if: ${{ github.event.inputs.submit == 'true' }}
+        run: |
+          eas submit \
+            --platform android \
+            --profile "${{ github.event.inputs.profile || 'production' }}" \
+            --latest \
+            --non-interactive
